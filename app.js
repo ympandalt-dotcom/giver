@@ -5,7 +5,7 @@ const SIZE = 32;
 const NEWEST = "https://raw.githubusercontent.com/ympandalt-dotcom/giver/main/brain.npz";
 
 /* ---------- talking to Python ---------- */
-const worker = new Worker("worker.js?v=2");
+const worker = new Worker("worker.js?v=3");
 const waiting = new Map();
 let nextId = 0;
 worker.onmessage = ({ data }) => {
@@ -104,11 +104,24 @@ function say(text, who = "giver") {
   m.scrollIntoView({ block: "end" });
   return m;
 }
+// Words Giver hasn't been taught are looked up in a free online dictionary.
+async function define(word) {
+  try {
+    const r = await fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(word));
+    if (!r.ok) return null;
+    const [entry] = await r.json();
+    const senses = entry.meanings.slice(0, 2).map((m) => `(${m.partOfSpeech}) ${m.definitions[0].definition}`);
+    return `${entry.word}: ${senses.join(" ")} From Wiktionary.`;
+  } catch { return null; }
+}
 async function ask(text) {
   say(text, "you");
   const wait = say("…");
   let r;
-  try { r = await py("ask", { text }); } finally { wait.remove(); }
+  try {
+    r = await py("ask", { text });
+    if (r.lookup) r.text = (await define(r.lookup)) || r.text;
+  } finally { wait.remove(); }
   const m = say(r.text);
   if (r.pics) {
     const grid = el("div", null, "pics");
@@ -132,7 +145,7 @@ $("askform").onsubmit = guard(async (e) => {
 });
 
 function showIdeas(labels) {
-  $("ideas").replaceChildren(...labels.slice(-12).reverse().map((name) => {
+  $("ideas").replaceChildren(...[...labels].sort(() => Math.random() - 0.5).slice(0, 12).map((name) => {
     const b = el("button", "draw " + name);
     b.onclick = guard(() => ask("draw " + name));
     return b;
@@ -148,7 +161,7 @@ let awake = false;
     awake = true;
     document.querySelectorAll("[disabled]").forEach((b) => (b.disabled = false));
     $("state").textContent = "Ready";
-    say("Hi! I'm Giver. Tell me to draw something, or ask what I know about it.");
+    say("Hi! I'm Giver. I can draw, do maths, and tell you what words mean.");
   } catch (e) {
     $("state").textContent = "Couldn't start";
     say("I couldn't wake up: " + e.message + ". Check your internet and reload the page.");

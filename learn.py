@@ -7,14 +7,20 @@ A lesson is plain text, one instruction per line:
     learn: cat, dog
     learn: car = automobile      (call it car, search for automobile)
     reply: what is your favourite game => Chess!
+    word: serendipity, brave    (learn what they mean, without drawing)
     forget: cat
     practice
+    practice: 60                (minutes)
+    learn: everything           (over 1,000 things from the icon packs)
 """
 import datetime
 import io
 import json
 import os
 import re
+import subprocess
+import tarfile
+import time
 import urllib.parse
 import urllib.request
 
@@ -26,6 +32,10 @@ import giver
 ICON_SETS = ["noto", "twemoji", "fluent-emoji-flat", "openmoji", "noto-v1", "emojione",
              "emojione-v1", "fxemoji", "streamline-emojis", "flat-color-icons"]
 PICTURES = 12               # most pictures to study for one word
+PACKS = ["noto", "twemoji", "fluent-emoji-flat", "emojione", "noto-v1", "openmoji"]
+GROUPS = ["Animals & Nature", "Food & Drink", "Objects", "Travel & Places", "Activities",
+          "Smileys & Emotion", "People & Body", "Flags"]
+MOST = 1200                 # most things to learn from the packs
 MAX_WORDS = 8               # most new words in one training session
 AGENT = "GiverTrainer/1.0 (https://github.com/ympandalt-dotcom/giver)"
 PHOTO = re.compile(r"https://github\.com/user-attachments/assets/[\w-]+")
@@ -89,6 +99,95 @@ def find_photos(word):
     return collect([p["thumbnail"]["source"] for p in pages if "thumbnail" in p], get)
 
 
+def npm(package):
+    """Download a free data package and return its folder."""
+    folder = "/tmp/packs/" + package.replace("/", "_")
+    if not os.path.exists(folder):
+        os.makedirs(folder)
+        name = subprocess.run(["npm", "pack", "--silent", package], cwd=folder, check=True,
+                              capture_output=True, text=True).stdout.split()[-1]
+        with tarfile.open(os.path.join(folder, name)) as t:
+            t.extractall(folder, filter="data")
+    return folder + "/package/"
+
+
+def read_pack(name):
+    folder = npm("@iconify-json/" + name)
+    with open(folder + "icons.json", encoding="utf-8") as f:
+        pack = json.load(f)
+    with open(folder + "metadata.json", encoding="utf-8") as f:
+        pack["categories"] = json.load(f).get("categories", {})
+    return pack
+
+
+def pack_svg(pack, name):
+    name = pack.get("aliases", {}).get(name, {}).get("parent", name)
+    icon = pack["icons"].get(name)
+    if not icon:
+        return None
+    w = icon.get("width", pack.get("width", 16))
+    h = icon.get("height", pack.get("height", 16))
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+            f'width="{w}" height="{h}" viewBox="{icon.get("left", 0)} {icon.get("top", 0)} {w} {h}">'
+            f'{icon["body"]}</svg>')
+
+
+def render(svg):
+    import cairosvg
+    try:
+        return shrink(cairosvg.svg2png(svg.encode(), output_width=96, output_height=96))
+    except Exception:
+        return None
+
+
+def everything(packs, known):
+    """Choose what to learn: things that at least 3 packs have drawn."""
+    chosen = []
+    for group in GROUPS:
+        for name in packs["noto"]["categories"].get(group, []):
+            word = giver.tidy(name)
+            if ("skin-tone" in name or word in known or word in chosen
+                    or sum(pack_svg(p, name) is not None for p in packs.values()) < 3):
+                continue
+            chosen.append(word)
+    return chosen[:MOST]
+
+
+def pack_pictures(packs, words):
+    from multiprocessing import Pool
+    jobs = [(w, svg) for w in words for p in packs.values()
+            if (svg := pack_svg(p, w.replace(" ", "-")))]
+    with Pool() as pool:
+        drawn = pool.map(render, [svg for _, svg in jobs], chunksize=20)
+    pics = {}
+    for (w, _), d in zip(jobs, drawn):
+        if d is not None:
+            pics.setdefault(w, []).append(d)
+    return {w: np.stack(v) for w, v in pics.items()}
+
+
+def wordnet(words):
+    """Meanings from WordNet, a free dictionary made by Princeton University."""
+    folder = npm("wordnet-db") + "dict/"
+    want, found = {w.replace(" ", "_"): w for w in words}, {}
+    with open(folder + "index.noun", encoding="utf-8") as f, open(folder + "data.noun", "rb") as data:
+        for line in f:
+            part = line.split()
+            if line[0] != " " and part[0] in want:
+                data.seek(int(part[6 + int(part[3])]))
+                gloss = data.readline().decode().split(" | ")[1].split('; "')[0].strip()
+                found[want[part[0]]] = f"{want[part[0]].capitalize()}: {gloss}."
+    return found
+
+
+def dictionary(word):
+    data = json.loads(get("https://api.dictionaryapi.dev/api/v2/entries/en/"
+                          + urllib.parse.quote(word)))
+    m = data[0]["meanings"][0]
+    return (f"{word.capitalize()} ({m['partOfSpeech']}): "
+            f"{m['definitions'][0]['definition']} (from Wiktionary)")
+
+
 def find_fact(word):
     pages = get_json("https://en.wikipedia.org/w/api.php", action="query", format="json",
                      formatversion=2, prop="extracts|pageprops", exintro=1, explaintext=1,
@@ -99,14 +198,25 @@ def find_fact(word):
     return text[:400] + " (from Wikipedia)"
 
 
-def study(brain, lesson):
-    """Carry out one lesson. Returns what happened, one line per instruction."""
-    p, notes, new = brain.painter, [], []
+def study(brain, own, lesson):
+    """Carry out one lesson. Returns notes, words to focus on, and minutes to train."""
+    p, notes, new, minutes = brain.painter, [], [], 0
     photos = PHOTO.findall(lesson)
     for line in lesson.splitlines():
         kind, _, rest = line.strip().partition(":")
         kind, rest = kind.strip().lower(), rest.strip()
-        if kind == "learn":
+        if kind == "learn" and rest.lower() == "everything":
+            packs = {n: read_pack(n) for n in PACKS}
+            words = everything(packs, p.labels)
+            for w in words:
+                p.add_label(w)
+            brain.packs += words
+            facts = wordnet(words)
+            brain.facts.update(facts)
+            minutes = max(minutes, 45)
+            notes.append(f"Studied {len(words):,} new things from {len(PACKS)} icon packs, "
+                         f"and {len(facts):,} meanings from the dictionary.")
+        elif kind == "learn":
             search = {}
             for part in rest.split(","):
                 word, _, other = part.partition("=")
@@ -128,13 +238,15 @@ def study(brain, lesson):
                             break
                 if pics:
                     p.add_label(word)
-                    p.own[word] = pics
+                    own[word] = np.stack(pics)
+                    if word in brain.packs:
+                        brain.packs.remove(word)
                     new.append(word)
                     notes.append(f"Studied {len(pics)} {where} of “{word}”.")
                 else:
                     notes.append(f"Found no pictures of “{word}”.")
                 try:
-                    fact = find_fact(word)
+                    fact = find_fact(word) or dictionary(word)
                     if fact:
                         brain.facts[word] = fact
                 except Exception as e:
@@ -149,10 +261,21 @@ def study(brain, lesson):
                 pairs[:] = [x for x in pairs if giver.tidy(x[0]) != giver.tidy(say)]
                 pairs.append((say, answer))
                 notes.append(f"Learned a reply to “{say}”.")
+        elif kind == "word":
+            for word in filter(None, map(giver.tidy, rest.split(",")[:50])):
+                try:
+                    brain.facts[word] = dictionary(word)
+                    notes.append(f"Learned what “{word}” means.")
+                except Exception as e:
+                    print(f"  dictionary: {word}: {e}")
+                    notes.append(f"“{word}” isn't in the dictionary.")
         elif kind == "forget":
             word = giver.tidy(rest)
             if word in p.labels and len(p.labels) > 1:
                 p.forget(word)
+                own.pop(word, None)
+                if word in brain.packs:
+                    brain.packs.remove(word)
                 notes.append(f"Forgot how to draw “{word}”.")
             brain.facts.pop(word, None)
             pairs = brain.talker.pairs
@@ -161,22 +284,46 @@ def study(brain, lesson):
                 pairs[:] = kept
                 notes.append(f"Forgot the reply to “{rest}”.")
         elif kind == "practice":
-            new.append("")
-            notes.append("Practised everything it knows.")
-    return notes or ["Nothing to learn in that lesson."], new
+            asked = int(rest) if rest.isdecimal() else 15
+            minutes = min(max(asked, 1), 240)
+            notes.append(f"Practised everything for {minutes} minutes.")
+    if new:
+        minutes = max(minutes, 6)
+    return notes or ["Nothing to learn in that lesson."], new, minutes
 
 
-def train(brain, rounds):
+def all_pictures(brain, own):
+    """Every picture Giver studies, for every word it can draw."""
+    pics = {w: np.stack([(giver.starter_picture(w) * 255).astype(np.uint8) for _ in range(60)])
+            for w in giver.STARTERS if w in brain.painter.labels}
+    if brain.packs:
+        pics.update(pack_pictures({n: read_pack(n) for n in PACKS}, brain.packs))
+    pics.update(own)
+    for w in [w for w in brain.painter.labels if w not in pics]:
+        print("  no pictures any more for", w)
+        brain.painter.forget(w)
+    return pics
+
+
+def train(brain, pictures, minutes, focus=(), start=0.001):
     """The real learning: thousands of small corrections to the network."""
     p = brain.painter
-    for i in range(rounds):
-        if i == int(rounds * 0.7):
-            p.opt.lr = 0.0006
-        miss = p.step()
-        if i % 500 == 0 or i == rounds - 1:
+    p.study(pictures)
+    print(f"{len(p.pool):,} pictures of {len(p.labels):,} things, {minutes} minutes", flush=True)
+    focus = [p.labels.index(w) for w in focus if w in p.labels]
+    p.opt = giver.Adam(start)
+    begin, i, part, miss = time.time(), 0, 0, None
+    while part < 1:
+        part = (time.time() - begin) / (minutes * 60)
+        # Big corrections first, tiny ones at the end.
+        p.opt.lr = start * (0.03 + 0.97 * (1 + np.cos(np.pi * min(part, 1))) / 2)
+        m = p.step(focus)
+        miss = m if miss is None else miss * 0.99 + m * 0.01
+        if i % 1000 == 0:
             print(f"step {i}: average miss {miss:.4f}", flush=True)
+        i += 1
     p.learn_styles()
-    brain.steps += rounds
+    brain.steps += i
     return miss
 
 
@@ -214,21 +361,29 @@ def waiting_lessons():
 def main():
     with open("brain.npz", "rb") as f:
         brain = giver.Brain.load(f.read())
-    lessons, done, new = waiting_lessons(), [], []
+    own = {}
+    if os.path.exists("pictures.npz"):
+        with np.load("pictures.npz", allow_pickle=False) as f:
+            own = {k: f[k] for k in f.files}
+    before = len(brain.painter.labels)
+    lessons, done, new, minutes = waiting_lessons(), [], [], 0
     if not lessons:
         return print("No lessons waiting.")
     for number, text in lessons:
-        notes, words = study(brain, text)
+        notes, words, wants = study(brain, own, text)
         print("\n".join(notes))
         done.append({"issue": number, "notes": notes})
         new += words
+        minutes = max(minutes, wants)
     miss = None
-    if new:
-        miss = train(brain, min(3000 + 700 * len(new), 12000))
+    if minutes:
+        much_new = len(brain.painter.labels) > before + 100
+        miss = train(brain, all_pictures(brain, own), minutes, new, 0.002 if much_new else 0.001)
+        np.savez_compressed("pictures.npz", **own)
     brain.talker.train()
 
     labels = brain.painter.labels
-    show = [w for w in dict.fromkeys(new) if w in labels][-8:] or labels[-8:]
+    show = [w for w in dict.fromkeys(new) if w in labels][-8:] or list(giver.rng.choice(labels, 8, replace=False))
     sheet(brain, show).save("giver-train/latest.png")
     with open("brain.npz", "wb") as f:
         f.write(brain.save())
@@ -239,6 +394,7 @@ def main():
     progress["history"] = ([{"when": now, "notes": d["notes"]} for d in reversed(done)]
                            + progress["history"])[:30]
     progress.update(words=labels, replies=[q for q, _ in brain.talker.pairs],
+                    meanings=len(brain.facts),
                     steps=brain.steps, latest=show)
     if miss is not None:
         progress["miss"] = round(miss, 4)

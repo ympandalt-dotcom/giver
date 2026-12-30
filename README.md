@@ -17,15 +17,21 @@ Lessons can also be added to `lessons.txt`, one per line:
 ```
 learn: cat, dog
 learn: car = automobile
+word: serendipity, brave
 reply: what is your favourite game => Chess!
 forget: cat
-practice
+practice: 30
+learn: everything
 ```
 
 ## Where it learns from
 
 - Drawings: open icon sets through [Iconify](https://iconify.design): Noto Emoji (Google), Twemoji, Fluent Emoji, OpenMoji, EmojiOne, FxEmoji, Streamline Emojis and Flat Color Icons, under their own open licences.
 - Photos (when there are no drawings) and facts: Wikipedia. Its text is under CC BY-SA.
+
+- Meanings: [WordNet](https://wordnet.princeton.edu) by Princeton University, and Wiktionary through [dictionaryapi.dev](https://dictionaryapi.dev). When someone asks Giver about a word it hasn't learned, that word is sent to dictionaryapi.dev.
+
+Sums are worked out by an exact calculator in `giver.py`, not guessed by the neural network.
 
 ## What to expect
 
@@ -38,6 +44,7 @@ Giver starts from scratch and is very small. Its pictures are 32×32 pixels, and
 | `giver.py` | The AI: two neural networks in Python and NumPy |
 | `learn.py` | Finds pictures and trains the AI |
 | `brain.npz` | What the AI has learned so far |
+| `pictures.npz` | Pictures studied for words that aren't in the icon packs |
 | `.github/workflows/train.yml` | Runs `learn.py` when a lesson arrives |
 | `giver-train/` | The training page |
 | `index.html`, `app.js`, `worker.js`, `style.css` | The Giver website |

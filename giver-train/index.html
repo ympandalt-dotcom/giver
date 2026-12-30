@@ -23,6 +23,13 @@
     <button class="main">Send lesson</button>
   </form>
 
+  <form data-make="word">
+    <h2>Learn word meanings</h2>
+    <label for="meanings">Words to look up in the dictionary, up to 50</label>
+    <input id="meanings" placeholder="brave, serendipity" autocomplete="off" maxlength="600" required>
+    <button class="main">Send lesson</button>
+  </form>
+
   <form data-make="reply">
     <h2>Teach a reply</h2>
     <label for="say">When someone says</label>
@@ -41,7 +48,7 @@
 
   <form data-make="practice">
     <h2>Practice</h2>
-    <p class="hint">Trains again on everything it knows, to make its drawings sharper.</p>
+    <p class="hint">Trains again on everything it knows, to make its drawings sharper. Takes about 30 minutes.</p>
     <button>Practice more</button>
   </form>
 
@@ -50,10 +57,11 @@
   <img id="latest" alt="Giver's newest drawings" hidden>
   <h2>What it knows</h2>
   <p id="knows"></p>
+  <details><summary>Everything it can draw</summary><p id="all"></p></details>
   <h2>Past lessons</h2>
   <ul id="history"></ul>
   <p><a href="../">Open Giver</a></p>
 </main>
-<script src="train.js"></script>
+<script src="train.js?v=2"></script>
 </body>
 </html>

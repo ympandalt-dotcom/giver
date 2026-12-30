@@ -8,12 +8,15 @@ It holds two small neural networks, both written from scratch here:
   Talker    a text classifier. It learns which reply fits which message.
 
 The website runs this file in the browser (through Pyodide) to draw and reply.
-learn.py runs it on GitHub's computers to train. `python giver.py` throws away
-everything learned and rebuilds brain.npz, the starter brain.
+learn.py runs it on GitHub's computers to train. It also has a calculator, and
+asks the website to look in an online dictionary for words it doesn't know.
 """
+import ast
 import base64
 import io
 import json
+import math
+import operator
 import re
 import zlib
 
@@ -22,11 +25,12 @@ import numpy as np
 SIZE = 32                  # pictures are SIZE x SIZE pixels
 PIX = SIZE * SIZE * 3
 SMALL = (SIZE // 2) ** 2 * 3
-Z = 12                     # numbers that describe one picture's "style"
-EMB = 16                   # numbers that describe one word
-HID = 192
-BATCH = 24
-KEEP = 12                  # example styles remembered for each word
+Z = 16                     # numbers that describe one picture's "style"
+EMB = 48                   # numbers that describe one word
+HID = 512                  # brain cells in the first layers
+WIDE = 768                 # brain cells in the last layer
+BATCH = 64
+KEEP = 6                   # example styles remembered for each word
 FEATS = 1024               # size of the text fingerprint
 rng = np.random.default_rng()
 
@@ -61,9 +65,11 @@ class Adam:
         for k, g in grads.items():
             m = self.m.setdefault(k, np.zeros_like(params[k]))
             v = self.v.setdefault(k, np.zeros_like(params[k]))
-            m += 0.1 * (g - m)
-            v += 0.001 * (g * g - v)
-            params[k] -= (fix * m / (np.sqrt(v) + 1e-7)).astype(np.float32)
+            m *= 0.9
+            m += 0.1 * g
+            v *= 0.999
+            v += 0.001 * g * g
+            params[k] -= np.float32(fix) * m / (np.sqrt(v) + np.float32(1e-7))
 
 
 # ------------------------------------------------------------ starter shapes
@@ -186,7 +192,6 @@ STARTER_REPLIES = [
 class Painter:
     def __init__(self):
         self.labels = []
-        self.own = {}                       # label -> list of uint8 pictures
         self.styles = np.zeros((0, KEEP, Z), np.float32)
         self.p = {
             "e1": weights(SMALL, HID), "e1b": zeros(HID),
@@ -194,8 +199,8 @@ class Painter:
             "lv": weights(HID, Z) * 0.1, "lvb": zeros(Z),
             "emb": np.zeros((0, EMB), np.float32),
             "d1": weights(Z + EMB, HID), "d1b": zeros(HID),
-            "d2": weights(HID, HID), "d2b": zeros(HID),
-            "d3": weights(HID, PIX) * 0.3, "d3b": zeros(PIX),
+            "d2": weights(HID, WIDE), "d2b": zeros(WIDE),
+            "d3": weights(WIDE, PIX) * 0.3, "d3b": zeros(PIX),
         }
         self.opt = None
 
@@ -211,21 +216,20 @@ class Painter:
     def forget(self, label):
         i = self.labels.index(label)
         self.labels.pop(i)
-        self.own.pop(label, None)
         self.p["emb"] = np.delete(self.p["emb"], i, 0)
         self.styles = np.delete(self.styles, i, 0)
         self.opt = None
 
-    def example(self, label):
-        mine = self.own.get(label)
-        if not mine:
-            return starter_picture(label)
-        x = mine[rng.integers(len(mine))].reshape(SIZE, SIZE, 3) / 255
-        # Small nudges and brightness changes, so it learns more from less.
-        x = np.pad(x, ((1, 1), (1, 1), (0, 0)), mode="edge")
-        a, b = rng.integers(0, 3, 2)
-        x = x[a:a + SIZE, b:b + SIZE] * rng.uniform(0.94, 1.06)
-        return np.clip(x, 0, 1).reshape(-1).astype(np.float32)
+    def study(self, pictures):
+        """Lay the pictures (word -> array of uint8 pictures) out for training."""
+        self.labels_count = np.array([len(pictures[w]) for w in self.labels])
+        self.first = np.cumsum(self.labels_count) - self.labels_count
+        self.pool = np.concatenate([pictures[w] for w in self.labels])
+
+    def pick(self, ids):
+        """One random picture for each chosen word."""
+        at = self.first[ids] + rng.integers(0, self.labels_count[ids])
+        return self.pool[at].astype(np.float32) / 255
 
     def encode(self, x):
         im = x.reshape(-1, SIZE // 2, 2, SIZE // 2, 2, 3).mean((2, 4))
@@ -242,13 +246,16 @@ class Painter:
         h2 = relu(h1 @ p["d2"] + p["d2b"])
         return inp, h1, h2, sigmoid(h2 @ p["d3"] + p["d3b"])
 
-    def step(self):
-        """Look at a handful of pictures and learn from the mistakes."""
+    def step(self, focus=None):
+        """Look at a handful of pictures and learn from the mistakes.
+        With focus, half of them show those words (by number)."""
         p, n = self.p, BATCH
         if self.opt is None:
             self.opt = Adam(0.002)
         ids = rng.integers(0, len(self.labels), n)
-        x = np.stack([self.example(self.labels[i]) for i in ids])
+        if focus:
+            ids[:n // 2] = rng.choice(focus, n // 2)
+        x = self.pick(ids)
         s, h, mu, lv = self.encode(x)
         eps = rng.standard_normal(mu.shape).astype(np.float32)
         std = np.exp(lv / 2)
@@ -276,9 +283,8 @@ class Painter:
 
     def learn_styles(self):
         """Remember a few styles for each word, as starting points to paint."""
-        for i, label in enumerate(self.labels):
-            x = np.stack([self.example(label) for _ in range(KEEP)])
-            self.styles[i] = self.encode(x)[2]
+        for i in range(len(self.labels)):
+            self.styles[i] = self.encode(self.pick(np.full(KEEP, i)))[2]
 
     def paint(self, labels):
         """Mix two remembered styles, add some chance, and paint the result."""
@@ -337,15 +343,16 @@ class Talker:
         self.w1, self.w2, self.seen = p["a"], p["b"], x
 
     def reply(self, text):
+        """The best reply, and whether the message is one it knows well."""
         f = fingerprint(text)
         # If nothing it was taught looks similar, be honest about it.
         if self.seen is None or (self.seen @ f).max() < 0.45:
-            return None
+            return None, False
         o = np.tanh(f @ self.w1) @ self.w2
         q = np.exp(o - o.max())
         q /= q.sum()
         q[q < q.max() * 0.4] = 0
-        return self.replies[rng.choice(len(q), p=q / q.sum())]
+        return self.replies[rng.choice(len(q), p=q / q.sum())], (self.seen @ f).max() > 0.8
 
 
 # --------------------------------------------------------------- whole brain
@@ -357,13 +364,83 @@ SKIP = set("draw paint make create generate show me a an the of some picture ima
            "img photo pic please can could you u i want to and with new for".split())
 
 
-ASKING = re.compile(r"\b(what|whats|who|whos|tell|about|explain|know)\b", re.I)
+ASKING = re.compile(r"\b(what|whats|who|whos|tell|about|explain|know|define|mean|means|meaning)\b", re.I)
+
+
+LOOKUP = re.compile(
+    r"^(?:please |can you |could you )?(?:look up|define|definition of|meaning of|dictionary"
+    r"|(?:what|whats|what s)(?: is| are| does| do)?(?: the)?(?: word)?(?: meaning of| definition of)?)"
+    r" (?:the word |a |an |the )?(.+?)(?: means?)?$")
+
+
+# ---------------------------------------------------------------- calculator
+
+WORDS = [(r"^([\d.]+)\s*([+-])\s*([\d.]+)\s*%$", r"\1*(1\2\3/100)"),   # 100 - 10%
+         (r"\bto the power of\b|\^", "**"), (r"\bsquare root of\b|√", "sqrt "),
+         (r"\bsquared\b", "**2"), (r"\bcubed\b", "**3"), (r"\bplus\b|\badd\b", "+"),
+         (r"\bminus\b|−|–", "-"), (r"\bmultiplied by\b|\btimes\b|×", "*"),
+         (r"\bdivided by\b|\bover\b|÷", "/"), (r"\bmod\b", " mod "),
+         (r"(?<=[\d)])\s*x\s*(?=[\d(-])", "*"), (r"(?<=\d),(?=\d{3}\b)", ""),
+         (r"(?:%|\bpercent\b)\s*of\b", "/100*"), (r"%|\bpercent\b", "/100"),
+         (r"\bmod\b", "%"), (r"sqrt\s*(\d+(?:\.\d+)?)", r"sqrt(\1)"),
+         (r"\bpi\b|π", "(3.141592653589793)")]
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+       ast.Div: operator.truediv, ast.Mod: operator.mod, ast.Pow: operator.pow}
+
+
+def work_out(node):
+    if isinstance(node, ast.Expression):
+        return work_out(node.body)
+    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        return node.value
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        v = work_out(node.operand)
+        return -v if isinstance(node.op, ast.USub) else v
+    if isinstance(node, ast.BinOp) and type(node.op) in OPS:
+        a, b = work_out(node.left), work_out(node.right)
+        if isinstance(node.op, ast.Pow) and abs(b) * math.log10(abs(a) + 1) > 300:
+            raise OverflowError
+        return OPS[type(node.op)](a, b)
+    if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "sqrt" and len(node.args) == 1:
+        return math.sqrt(work_out(node.args[0]))
+    raise SyntaxError
+
+
+def calculate(text):
+    """Answer a sum, or return None if the message isn't one."""
+    t = "".join(str(int(c)) if c.isdecimal() else c for c in text.lower()[:200])
+    t = re.sub(r"^\s*(?:hey |hi |please )*(?:what'?s|what is|calculate|compute|solve|work out"
+               r"|how much is|how much|calculator)?\s*", "", t).rstrip(" ?=!.")
+    for pattern, new in WORDS:
+        t = re.sub(pattern, new, t)
+    if not re.fullmatch(r"(?:sqrt|[\d.+\-*/%()\s])+", t) or not re.search(r"\d", t):
+        return None
+    try:
+        tree = ast.parse(t.strip(), mode="eval")
+        if isinstance(tree.body, (ast.Constant, ast.UnaryOp)):
+            return None
+        v = work_out(tree)
+        if isinstance(v, complex):
+            return "That has no ordinary number as its answer."
+        if isinstance(v, float):
+            v = float(f"{v:.10g}")
+            v = int(v) if v.is_integer() and abs(v) < 1e15 else v
+        return f"{v:,}"
+    except ZeroDivisionError:
+        return "You can't divide by zero."
+    except OverflowError:
+        return "That number is too big for me."
+    except ValueError:
+        return "That has no ordinary number as its answer."
+    except (SyntaxError, RecursionError, MemoryError):
+        return None
 
 
 class Brain:
     def __init__(self):
         self.painter, self.talker = Painter(), Talker()
         self.facts = {}                     # word -> a sentence about it
+        self.packs = []                     # words whose pictures come from icon packs
         self.steps = 0
 
     @classmethod
@@ -378,11 +455,8 @@ class Brain:
     def save(self):
         p, t = self.painter, self.talker
         arrays = {"w_" + k: v.astype(np.float16) for k, v in p.p.items()}
-        arrays["styles"] = p.styles
-        counts = {k: len(v) for k, v in p.own.items()}
-        for i, k in enumerate(p.own):
-            arrays[f"own_{i}"] = np.stack(p.own[k])
-        meta = {"v": 2, "facts": self.facts, "labels": p.labels, "own": counts,
+        arrays["styles"] = p.styles.astype(np.float16)
+        meta = {"v": 3, "facts": self.facts, "labels": p.labels, "packs": self.packs,
                 "pairs": t.pairs, "steps": self.steps}
         arrays["meta"] = np.frombuffer(json.dumps(meta).encode(), np.uint8)
         out = io.BytesIO()
@@ -395,14 +469,13 @@ class Brain:
         meta = json.loads(f["meta"].tobytes())
         b = cls()
         p = b.painter
-        p.labels, p.styles = list(meta["labels"]), f["styles"]
+        p.labels, p.styles = list(meta["labels"]), f["styles"].astype(np.float32)
+        b.packs = meta["packs"]
         for k, old in p.p.items():
             new = f["w_" + k].astype(np.float32)
             if k != "emb" and new.shape != old.shape:
                 raise ValueError("this brain has a different size")
             p.p[k] = new
-        for i, k in enumerate(meta["own"]):
-            p.own[k] = list(f[f"own_{i}"])
         b.talker.pairs = [tuple(x) for x in meta["pairs"]]
         b.talker.train()
         b.steps, b.facts = meta["steps"], meta["facts"]
@@ -421,6 +494,9 @@ class Brain:
         return found
 
     def answer(self, text):
+        total = calculate(text)
+        if total:
+            return {"text": total}
         known = self.find(text, self.painter.labels)
         left = [w for w in tidy(text).split() if w not in SKIP]
         wants_picture = DRAW.search(text)
@@ -432,12 +508,17 @@ class Brain:
             topics = self.find(text, self.facts)
             if topics:
                 return {"text": self.facts[topics[0]]}
-        said = self.talker.reply(text)
-        if said:
+        word = LOOKUP.match(tidy(text))
+        word = word[1] if word and len(word[1].split()) <= 3 else None
+        said, sure = self.talker.reply(text)
+        if said and (sure or not word):
             return {"text": said}
         if wants_picture and left:
             return {"text": f"I haven't learned to draw “{' '.join(left)}” yet."}
-        return {"text": "I haven't learned how to answer that yet."}
+        out = {"text": said or "I haven't learned how to answer that yet."}
+        if word:
+            out["lookup"] = word            # the website asks the online dictionary
+        return out
 
 
 # ---------------------------------------------------- messages from the site
@@ -458,19 +539,3 @@ def handle(message):
         return json.dumps({"labels": brain.painter.labels})
     return json.dumps(brain.answer(m["text"]))
 
-
-if __name__ == "__main__":
-    rng = np.random.default_rng(7)
-    b = Brain.starter()
-    total = 6000
-    for i in range(total):
-        if i == int(total * 0.7):
-            b.painter.opt.lr = 0.0006
-        miss = b.painter.step()
-        if i % 500 == 0:
-            print(f"step {i}: average miss {miss:.4f}")
-    b.painter.learn_styles()
-    b.steps = total
-    with open("brain.npz", "wb") as f:
-        f.write(b.save())
-    print("saved brain.npz")
