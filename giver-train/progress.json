@@ -1,1 +1,56 @@
-{"words": [], "replies": [], "steps": 0, "latest": [], "history": []}
+{
+ "words": [
+  "sun",
+  "flower",
+  "house",
+  "tree",
+  "heart",
+  "star",
+  "smile",
+  "fish",
+  "cat",
+  "dog",
+  "car",
+  "pizza",
+  "rocket",
+  "apple"
+ ],
+ "replies": [
+  "hi",
+  "hello there",
+  "hey giver",
+  "who are you",
+  "what is your name",
+  "how are you",
+  "are you ok",
+  "how do i teach you",
+  "how can i train you",
+  "thank you",
+  "thanks",
+  "bye",
+  "goodbye"
+ ],
+ "steps": 13200,
+ "latest": [
+  "cat",
+  "dog",
+  "car",
+  "pizza",
+  "rocket",
+  "apple"
+ ],
+ "history": [
+  {
+   "when": "2026-12-30T14:51:23+00:00",
+   "notes": [
+    "Studied 9 drawings of “cat”.",
+    "Studied 9 drawings of “dog”.",
+    "Studied 12 drawings of “car”.",
+    "Studied 7 drawings of “pizza”.",
+    "Studied 9 drawings of “rocket”.",
+    "Studied 12 drawings of “apple”."
+   ]
+  }
+ ],
+ "miss": 0.0365
+}
