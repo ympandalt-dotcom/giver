@@ -5,7 +5,7 @@ const SIZE = 32;
 const NEWEST = "https://raw.githubusercontent.com/ympandalt-dotcom/giver/main/brain.npz";
 
 /* ---------- talking to Python ---------- */
-const worker = new Worker("worker.js");
+const worker = new Worker("worker.js?v=2");
 const waiting = new Map();
 let nextId = 0;
 worker.onmessage = ({ data }) => {

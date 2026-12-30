@@ -5,6 +5,7 @@ network on them, and saves the result to brain.npz.
 
 A lesson is plain text, one instruction per line:
     learn: cat, dog
+    learn: car = automobile      (call it car, search for automobile)
     reply: what is your favourite game => Chess!
     forget: cat
     practice
@@ -72,7 +73,7 @@ def find_drawings(word):
     names = [i for i in icons if f"-{slug}-" in f"-{i.split(':')[1]}-"]
     names.sort(key=lambda i: len(i.split(":")[1]))
     exact = [i for i in names if i.split(":")[1] == slug]
-    if len(exact) >= 5:
+    if len(exact) >= 3:
         names = exact
     return collect(names, lambda i: cairosvg.svg2png(
         get(f"https://api.iconify.design/{i.replace(':', '/')}.svg?height=128")))
@@ -106,7 +107,12 @@ def study(brain, lesson):
         kind, _, rest = line.strip().partition(":")
         kind, rest = kind.strip().lower(), rest.strip()
         if kind == "learn":
-            words = list(dict.fromkeys(filter(None, map(giver.tidy, rest.split(",")))))
+            search = {}
+            for part in rest.split(","):
+                word, _, other = part.partition("=")
+                if giver.tidy(word):
+                    search[giver.tidy(word)] = giver.tidy(other) or giver.tidy(word)
+            words = list(search)
             for word in words[:MAX_WORDS]:
                 pics, where = [], ""
                 if photos:
@@ -115,7 +121,7 @@ def study(brain, lesson):
                 else:
                     for find, where in ((find_drawings, "drawings"), (find_photos, "photos")):
                         try:
-                            pics = find(word)
+                            pics = find(search[word])
                         except Exception as e:
                             print(f"  {find.__name__} failed: {e}")
                         if len(pics) >= 3:

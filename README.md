@@ -16,6 +16,7 @@ Lessons can also be added to `lessons.txt`, one per line:
 
 ```
 learn: cat, dog
+learn: car = automobile
 reply: what is your favourite game => Chess!
 forget: cat
 practice
