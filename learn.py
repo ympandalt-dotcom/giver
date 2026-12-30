@@ -166,18 +166,55 @@ def pack_pictures(packs, words):
     return {w: np.stack(v) for w, v in pics.items()}
 
 
-def wordnet(words):
-    """Meanings from WordNet, a free dictionary made by Princeton University."""
+# Which kinds of meaning (WordNet file numbers) fit each group of pictures.
+KINDS = {"Animals & Nature": ["05", "20", "17", "19", "13"], "Food & Drink": ["13", "20", "06"],
+         "Objects": ["06", "10", "27", "08"], "Travel & Places": ["06", "17", "15", "19", "28"],
+         "Activities": ["06", "04", "10"], "Smileys & Emotion": ["18", "08", "06"],
+         "People & Body": ["18", "08", "04", "06"], "Flags": ["15"]}
+RUDE = re.compile(r"slur|offensive|disparag|derogat|slang|obscen|vulgar|sexual|contempt", re.I)
+BETTER = {
+    "hammer": "a hand tool with a heavy head and a handle, used for hitting nails",
+    "black cat": "a cat with black fur, said in some stories to bring luck, good or bad",
+    "peacock": "a male peafowl, a bird with a huge, colourful fan of tail feathers",
+    "dolphin": "a clever sea mammal with a beak-like snout that breathes air",
+    "jellyfish": "a soft, umbrella-shaped sea animal with stinging tentacles",
+    "banana": "a long curved fruit with yellow skin and soft sweet flesh",
+    "bikini": "a two-piece swimsuit",
+    "coral": "tiny sea animals whose hard skeletons build up into reefs",
+}
+
+
+def wordnet(groups):
+    """Meanings for words (word -> picture group) from WordNet, a free
+    dictionary by Princeton University, choosing the sense that fits the picture."""
     folder = npm("wordnet-db") + "dict/"
-    want, found = {w.replace(" ", "_"): w for w in words}, {}
+    want = {w.replace(" ", "_"): w for w in groups}
+    found = {w: f"{w.capitalize()}: {t}." for w, t in BETTER.items() if w in groups}
     with open(folder + "index.noun", encoding="utf-8") as f, open(folder + "data.noun", "rb") as data:
         for line in f:
             part = line.split()
-            if line[0] != " " and part[0] in want:
-                data.seek(int(part[6 + int(part[3])]))
-                gloss = data.readline().decode().split(" | ")[1].split('; "')[0].strip()
-                found[want[part[0]]] = f"{want[part[0]].capitalize()}: {gloss}."
+            if line[0] == " " or part[0] not in want or want[part[0]] in found:
+                continue
+            word, senses = want[part[0]], []
+            for at in part[6 + int(part[3]):]:
+                data.seek(int(at))
+                info, gloss = data.readline().decode().split(" | ", 1)
+                kind = info.split()[1]
+                gloss = re.split(r'[;:] "', gloss)[0].strip()
+                if kind in KINDS[groups[word]] and not RUDE.search(gloss):
+                    senses.append((KINDS[groups[word]].index(kind), len(senses), gloss))
+            if senses:
+                found[word] = f"{word.capitalize()}: {min(senses)[2]}."
     return found
+
+
+def learn_meanings(brain):
+    """Meanings for every word whose pictures come from the packs."""
+    groups = {giver.tidy(n): g for g, names in read_pack("noto")["categories"].items()
+              for n in names if g in KINDS}
+    facts = wordnet({w: groups[w] for w in brain.packs if w in groups})
+    brain.facts.update(facts)
+    return len(facts)
 
 
 def dictionary(word):
@@ -211,11 +248,10 @@ def study(brain, own, lesson):
             for w in words:
                 p.add_label(w)
             brain.packs += words
-            facts = wordnet(words)
-            brain.facts.update(facts)
+            meanings = learn_meanings(brain)
             minutes = max(minutes, 45)
             notes.append(f"Studied {len(words):,} new things from {len(PACKS)} icon packs, "
-                         f"and {len(facts):,} meanings from the dictionary.")
+                         f"and {meanings:,} meanings from the dictionary.")
         elif kind == "learn":
             search = {}
             for part in rest.split(","):
@@ -287,6 +323,8 @@ def study(brain, own, lesson):
             asked = int(rest) if rest.isdecimal() else 15
             minutes = min(max(asked, 1), 240)
             notes.append(f"Practised everything for {minutes} minutes.")
+            if brain.packs:
+                notes.append(f"Checked {learn_meanings(brain):,} meanings.")
     if new:
         minutes = max(minutes, 6)
     return notes or ["Nothing to learn in that lesson."], new, minutes
