@@ -1,11 +1,9 @@
 """
 Giver's brain. Pure Python + NumPy, no AI services and no API keys.
 
-It holds two small neural networks, both written from scratch here:
-
-  Painter   a conditional variational autoencoder (VAE). It learns what each
-            word looks like, then paints new 32x32 pictures of it.
-  Talker    a text classifier. It learns which reply fits which message.
+Its Painter is a small neural network written from scratch here: a conditional
+variational autoencoder (VAE). It learns what each word looks like, then paints
+new 32x32 pictures of it. On the website this is the "Giver Sketch" model.
 
 The website runs this file in the browser (through Pyodide) to draw and reply.
 learn.py runs it on GitHub's computers to train. It also has a calculator, and
@@ -18,7 +16,6 @@ import json
 import math
 import operator
 import re
-import zlib
 
 import numpy as np
 
@@ -31,7 +28,6 @@ HID = 512                  # brain cells in the first layers
 WIDE = 768                 # brain cells in the last layer
 BATCH = 64
 KEEP = 6                   # example styles remembered for each word
-FEATS = 1024               # size of the text fingerprint
 rng = np.random.default_rng()
 
 
@@ -170,23 +166,6 @@ def starter_picture(label):
 
 STARTERS = ["sun", "flower", "house", "tree", "heart", "star", "smile", "fish"]
 
-STARTER_REPLIES = [
-    ("hi", "Hi! I'm Giver. Tell me to draw something."),
-    ("hello there", "Hi! I'm Giver. Tell me to draw something."),
-    ("hey giver", "Hi! I'm Giver. Tell me to draw something."),
-    ("who are you", "I'm Giver, a tiny AI. I only know what I've been taught."),
-    ("what is your name", "I'm Giver, a tiny AI. I only know what I've been taught."),
-    ("how are you", "Happy, and ready to learn!"),
-    ("are you ok", "Happy, and ready to learn!"),
-    ("how do i teach you", "Only my owner can teach me, on the giver-train page."),
-    ("how can i train you", "Only my owner can teach me, on the giver-train page."),
-    ("thank you", "You're welcome!"),
-    ("thanks", "You're welcome!"),
-    ("bye", "Bye! Come back soon."),
-    ("goodbye", "Bye! Come back soon."),
-]
-
-
 # ------------------------------------------------------------------- painter
 
 class Painter:
@@ -299,60 +278,8 @@ class Painter:
         return (y * 255).astype(np.uint8)
 
 
-# -------------------------------------------------------------------- talker
-
 def tidy(text):
     return " ".join(re.findall(r"\w+", text.lower()))
-
-
-def fingerprint(text):
-    """Turn a message into numbers: its words and its 3-letter pieces."""
-    v = np.zeros(FEATS, np.float32)
-    t = tidy(text)
-    for w in t.split():
-        v[zlib.crc32(("w" + w).encode()) % FEATS] += 1.5
-        padded = f" {w} "
-        for i in range(len(padded) - 2):
-            v[zlib.crc32(padded[i:i + 3].encode()) % FEATS] += 0.6
-    n = np.linalg.norm(v)
-    return v / n if n else v
-
-
-class Talker:
-    def __init__(self):
-        self.pairs = []
-        self.replies, self.w1, self.w2 = [], None, None
-        self.seen = None
-
-    def train(self, steps=150):
-        self.replies = sorted({r for _, r in self.pairs})
-        if not self.replies:
-            return
-        x = np.stack([fingerprint(q) for q, _ in self.pairs])
-        t = np.array([self.replies.index(r) for _, r in self.pairs])
-        p = {"a": weights(FEATS, 32), "b": weights(32, len(self.replies))}
-        opt = Adam(0.01)
-        for _ in range(steps):
-            h = np.tanh(x @ p["a"])
-            o = h @ p["b"]
-            q = np.exp(o - o.max(1, keepdims=True))
-            q /= q.sum(1, keepdims=True)
-            q[np.arange(len(t)), t] -= 1
-            q /= len(t)
-            opt.step(p, {"b": h.T @ q, "a": x.T @ ((q @ p["b"].T) * (1 - h * h))})
-        self.w1, self.w2, self.seen = p["a"], p["b"], x
-
-    def reply(self, text):
-        """The best reply, and whether the message is one it knows well."""
-        f = fingerprint(text)
-        # If nothing it was taught looks similar, be honest about it.
-        if self.seen is None or (self.seen @ f).max() < 0.45:
-            return None, False
-        o = np.tanh(f @ self.w1) @ self.w2
-        q = np.exp(o - o.max())
-        q /= q.sum()
-        q[q < q.max() * 0.4] = 0
-        return self.replies[rng.choice(len(q), p=q / q.sum())], (self.seen @ f).max() > 0.8
 
 
 # --------------------------------------------------------------- whole brain
@@ -438,7 +365,7 @@ def calculate(text):
 
 class Brain:
     def __init__(self):
-        self.painter, self.talker = Painter(), Talker()
+        self.painter = Painter()
         self.facts = {}                     # word -> a sentence about it
         self.packs = []                     # words whose pictures come from icon packs
         self.steps = 0
@@ -448,16 +375,13 @@ class Brain:
         b = cls()
         for w in STARTERS:
             b.painter.add_label(w)
-        b.talker.pairs = list(STARTER_REPLIES)
-        b.talker.train()
         return b
 
     def save(self):
-        p, t = self.painter, self.talker
+        p = self.painter
         arrays = {"w_" + k: v.astype(np.float16) for k, v in p.p.items()}
         arrays["styles"] = p.styles.astype(np.float16)
-        meta = {"v": 3, "facts": self.facts, "labels": p.labels, "packs": self.packs,
-                "pairs": t.pairs, "steps": self.steps}
+        meta = {"v": 3, "facts": self.facts, "labels": p.labels, "packs": self.packs,  "steps": self.steps}
         arrays["meta"] = np.frombuffer(json.dumps(meta).encode(), np.uint8)
         out = io.BytesIO()
         np.savez_compressed(out, **arrays)
@@ -476,8 +400,6 @@ class Brain:
             if k != "emb" and new.shape != old.shape:
                 raise ValueError("this brain has a different size")
             p.p[k] = new
-        b.talker.pairs = [tuple(x) for x in meta["pairs"]]
-        b.talker.train()
         b.steps, b.facts = meta["steps"], meta["facts"]
         return b
 
@@ -510,12 +432,10 @@ class Brain:
                 return {"text": self.facts[topics[0]]}
         word = LOOKUP.match(tidy(text))
         word = word[1] if word and len(word[1].split()) <= 3 else None
-        said, sure = self.talker.reply(text)
-        if said and (sure or not word):
-            return {"text": said}
         if wants_picture and left:
             return {"text": f"I haven't learned to draw “{' '.join(left)}” yet."}
-        out = {"text": said or "I haven't learned how to answer that yet."}
+        out = {"text": "Giver Sketch only draws, does sums and explains words. "
+                       "Pick another model to have a conversation."}
         if word:
             out["lookup"] = word            # the website asks the online dictionary
         return out

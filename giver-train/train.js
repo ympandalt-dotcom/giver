@@ -6,7 +6,6 @@ const $ = (id) => document.getElementById(id);
 /* Lessons are sent as GitHub issues, so GitHub's own login proves who you are. */
 const make = {
   learn: () => "learn: " + $("words").value,
-  reply: () => `reply: ${$("say").value} => ${$("answer").value}`,
   forget: () => "forget: " + $("gone").value,
   word: () => "word: " + $("meanings").value,
   practice: () => "practice: 30",
@@ -28,10 +27,6 @@ async function progress() {
   const f = await api("contents/giver-train/progress.json");
   const bytes = Uint8Array.from(atob(f.content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
   const p = JSON.parse(new TextDecoder().decode(bytes));
-  $("knows").textContent = p.words.length
-    ? `Draws ${p.words.length.toLocaleString()} things. Knows ${(p.meanings || 0).toLocaleString()} meanings and ${p.replies.length} replies. Practice steps so far: ${p.steps.toLocaleString()}.`
-    : "No lessons yet.";
-  $("all").textContent = p.words.join(", ");
   $("history").replaceChildren(...p.history.map((h) => {
     const li = document.createElement("li"), d = document.createElement("div"), s = document.createElement("small");
     d.textContent = h.notes.join(" ");

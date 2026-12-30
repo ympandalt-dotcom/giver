@@ -6,7 +6,6 @@ network on them, and saves the result to brain.npz.
 A lesson is plain text, one instruction per line:
     learn: cat, dog
     learn: car = automobile      (call it car, search for automobile)
-    reply: what is your favourite game => Chess!
     word: serendipity, brave    (learn what they mean, without drawing)
     forget: cat
     practice
@@ -290,13 +289,6 @@ def study(brain, own, lesson):
             if len(words) > MAX_WORDS:
                 notes.append(f"Left out: {', '.join(words[MAX_WORDS:])}. "
                              f"{MAX_WORDS} words at a time is the limit.")
-        elif kind == "reply" and "=>" in rest:
-            say, answer = (t.strip() for t in rest.split("=>", 1))
-            if giver.tidy(say) and answer:
-                pairs = brain.talker.pairs
-                pairs[:] = [x for x in pairs if giver.tidy(x[0]) != giver.tidy(say)]
-                pairs.append((say, answer))
-                notes.append(f"Learned a reply to “{say}”.")
         elif kind == "word":
             for word in filter(None, map(giver.tidy, rest.split(",")[:50])):
                 try:
@@ -314,11 +306,6 @@ def study(brain, own, lesson):
                     brain.packs.remove(word)
                 notes.append(f"Forgot how to draw “{word}”.")
             brain.facts.pop(word, None)
-            pairs = brain.talker.pairs
-            kept = [x for x in pairs if giver.tidy(x[0]) != word]
-            if len(kept) < len(pairs):
-                pairs[:] = kept
-                notes.append(f"Forgot the reply to “{rest}”.")
         elif kind == "practice":
             asked = int(rest) if rest.isdecimal() else 15
             minutes = min(max(asked, 1), 240)
@@ -418,7 +405,6 @@ def main():
         much_new = len(brain.painter.labels) > before + 100
         miss = train(brain, all_pictures(brain, own), minutes, new, 0.002 if much_new else 0.001)
         np.savez_compressed("pictures.npz", **own)
-    brain.talker.train()
 
     labels = brain.painter.labels
     show = [w for w in dict.fromkeys(new) if w in labels][-8:] or list(giver.rng.choice(labels, 8, replace=False))
@@ -428,11 +414,11 @@ def main():
     path = "giver-train/progress.json"
     with open(path, encoding="utf-8") as f:
         progress = json.load(f)
+    progress.pop("replies", None)
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     progress["history"] = ([{"when": now, "notes": d["notes"]} for d in reversed(done)]
                            + progress["history"])[:30]
-    progress.update(words=labels, replies=[q for q, _ in brain.talker.pairs],
-                    meanings=len(brain.facts),
+    progress.update(words=labels, meanings=len(brain.facts),
                     steps=brain.steps, latest=show)
     if miss is not None:
         progress["miss"] = round(miss, 4)

@@ -1,50 +1,39 @@
 # Giver
 
-A tiny AI that really learns. It draws pictures and answers with what it has been taught. It is free and needs no API key.
+A free AI chat app: conversation, code, images, thinking, and API keys.
 
-- **Giver:** https://ympandalt-dotcom.github.io/giver/
-- **Training page:** https://ympandalt-dotcom.github.io/giver/giver-train/
+**Open it:** https://ympandalt-dotcom.github.io/giver/
 
-## How training works
+## How it works
 
-1. The owner sends a lesson from the training page. It becomes a GitHub issue called "Train Giver".
-2. GitHub checks that the issue came from the owner's account. Lessons from anyone else are ignored.
-3. GitHub's computers run `learn.py`. It finds pictures and facts on the internet, then trains the neural network on them.
-4. The new `brain.npz` is saved here, and the website uses it a few minutes later.
+Giver is a website with no server of its own. People sign in with a free [Puter](https://puter.com) account. Puter runs the AI models, stores each person's chats, and gives everyone free credits each month.
 
-Lessons can also be added to `lessons.txt`, one per line:
+| Giver model | Runs on |
+| --- | --- |
+| Giver 1 Fast | GPT-6 Luna by OpenAI |
+| Giver 1 | GPT-6.1 Terra by OpenAI |
+| Giver 1 Pro | Claude Opus 5.6 by Anthropic |
+| Giver Image, Giver Image Pro | Nano Banana 2.1 and 3 by Google |
+| Giver Sketch | A small neural network made for this project, in `giver.py` |
+
+Change what a model runs on in `models.js`.
+
+## Giver Cloud
+
+Keys start with `gr-`. Creating the first one puts a small server in that person's own Puter account, so their keys use their own credits. Only a scrambled copy (a hash) of each key is stored.
+
+## Training Giver Sketch
+
+Lessons go in `lessons.txt`, one per line. Only the owner of this repository can send them.
 
 ```
 learn: cat, dog
 learn: car = automobile
-word: serendipity, brave
-reply: what is your favourite game => Chess!
+word: serendipity
 forget: cat
 practice: 30
-learn: everything
 ```
 
-## Where it learns from
+GitHub's computers run `learn.py`, which finds pictures, trains the network and saves `brain.npz`.
 
-- Drawings: open icon sets through [Iconify](https://iconify.design): Noto Emoji (Google), Twemoji, Fluent Emoji, OpenMoji, EmojiOne, FxEmoji, Streamline Emojis and Flat Color Icons, under their own open licences.
-- Photos (when there are no drawings) and facts: Wikipedia. Its text is under CC BY-SA.
-
-- Meanings: [WordNet](https://wordnet.princeton.edu) by Princeton University, and Wiktionary through [dictionaryapi.dev](https://dictionaryapi.dev). When someone asks Giver about a word it hasn't learned, that word is sent to dictionaryapi.dev.
-
-Sums are worked out by an exact calculator in `giver.py`, not guessed by the neural network.
-
-## What to expect
-
-Giver starts from scratch and is very small. Its pictures are 32×32 pixels, and simple things work best.
-
-## Files
-
-| File | What it does |
-| --- | --- |
-| `giver.py` | The AI: two neural networks in Python and NumPy |
-| `learn.py` | Finds pictures and trains the AI |
-| `brain.npz` | What the AI has learned so far |
-| `pictures.npz` | Pictures studied for words that aren't in the icon packs |
-| `.github/workflows/train.yml` | Runs `learn.py` when a lesson arrives |
-| `giver-train/` | The training page |
-| `index.html`, `app.js`, `worker.js`, `style.css` | The Giver website |
+Pictures come from open icon sets through [Iconify](https://iconify.design) (Noto Emoji, Twemoji, Fluent Emoji, OpenMoji, EmojiOne, FxEmoji, Streamline Emojis, Flat Color Icons) and Wikipedia. Meanings come from [WordNet](https://wordnet.princeton.edu) by Princeton University, Wikipedia, and Wiktionary through [dictionaryapi.dev](https://dictionaryapi.dev).

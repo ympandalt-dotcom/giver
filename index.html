@@ -2,30 +2,123 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Giver: a tiny AI that learns</title>
-<meta name="description" content="A tiny AI that draws pictures and answers with what it has been taught.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4' shape-rendering='crispEdges'><rect width='4' height='4' fill='%231d2b53'/><rect x='1' y='1' width='2' height='2' fill='%23ffc42e'/></svg>">
-<link rel="stylesheet" href="style.css?v=2">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Giver</title>
+<meta name="description" content="Giver: chat, make images and write code.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171a21" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Giver">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
-<header>
-  <h1>Giver</h1>
-  <p id="state" role="status">Waking up…</p>
-</header>
+<aside id="side" aria-label="Menu">
+  <div class="sidehead"><img src="icons/logo.svg" alt="" width="30" height="30"><b>Giver</b><button class="icon" id="closeside" aria-label="Close menu">✕</button></div>
+  <button class="nav" data-view="chat" id="newchat">New chat</button>
+  <button class="nav" data-view="images">Images</button>
+  <button class="nav" data-view="cloud">Giver Cloud</button>
+  <button class="nav" data-view="usage">Plan and usage</button>
+  <button class="nav" data-view="settings">Settings</button>
+  <h2>Recent chats</h2>
+  <div id="recent"></div>
+  <button id="account" class="nav">Sign in</button>
+</aside>
+<div id="shade" hidden></div>
 
 <main>
-  <section id="ask">
+  <header>
+    <button class="icon" id="openside" aria-label="Open menu">☰</button>
+    <button id="model" aria-haspopup="dialog"><span id="modelname">Auto</span> <small>▾</small></button>
+    <button class="icon" id="new2" aria-label="New chat">＋</button>
+  </header>
+
+  <section id="chat" class="view">
     <div id="log" aria-live="polite"></div>
-    <div id="ideas"></div>
-    <form id="askform">
-      <input id="askbox" aria-label="Message to Giver" placeholder="draw a star" autocomplete="off" maxlength="200">
-      <button class="main" disabled>Send</button>
+    <div id="hello">
+      <img src="icons/logo.svg" alt="" width="56" height="56">
+      <h1 id="greet">What are we making?</h1>
+    </div>
+    <form id="composer">
+      <div id="files"></div>
+      <textarea id="box" rows="1" placeholder="Message Giver" aria-label="Message Giver"></textarea>
+      <div class="tools">
+        <button type="button" class="icon" id="attach" aria-label="Add photos or files">＋</button>
+        <input type="file" id="pick" multiple hidden accept="image/*,.txt,.md,.csv,.json,.html,.css,.js,.ts,.py,.java,.c,.cpp,.cs,.go,.rs,.sql,.xml,.yml,.yaml">
+        <button type="button" class="chip" id="imagemode" aria-pressed="false">Image</button>
+        <button type="button" class="chip" id="effort">Fast</button>
+        <button id="send" class="icon" aria-label="Send">↑</button>
+      </div>
     </form>
+    <p id="note">Giver can make mistakes. Check important things.</p>
   </section>
 
+  <section id="images" class="view page" hidden>
+    <h1>Images</h1>
+    <div id="gallery"></div>
+  </section>
+
+  <section id="cloud" class="view page" hidden>
+    <h1>Giver Cloud</h1>
+    <p>Use Giver in your own apps and code. Everything your keys do uses your own credits.</p>
+    <form id="keyform">
+      <label for="keyname">Key name</label>
+      <input id="keyname" maxlength="40" placeholder="My app" required>
+      <label for="keylimit">Most requests a month</label>
+      <input id="keylimit" type="number" min="1" max="100000" value="200" required>
+      <button class="main">Create API key</button>
+    </form>
+    <div id="fresh" hidden>
+      <b>Copy your key now. You won't see it again.</b>
+      <code id="freshkey"></code>
+      <button id="copykey">Copy key</button>
+    </div>
+    <h2>Your keys</h2>
+    <div id="keys"></div>
+    <h2>How to use a key</h2>
+    <div id="example"></div>
+    <p class="soft">Keep keys secret. Anyone who has one can spend your credits, so never put a key in a public website or repository.</p>
+  </section>
+
+  <section id="usage" class="view page" hidden>
+    <h1>Plan and usage</h1>
+    <div id="meter"></div>
+    <h2>Plans</h2>
+    <div class="plan"><b>Free</b><p>Every account gets free credits each month. They reset monthly and don't roll over.</p></div>
+    <div class="plan"><b>More credits</b><p>Bigger plans are sold by Puter, the service that runs your account. Giver doesn't take payments or see your card.</p><a class="button" href="https://puter.com/dashboard#billing" target="_blank" rel="noopener">See plans on Puter</a></div>
+    <h2>What uses credits</h2>
+    <p>Giver 1 Fast uses the fewest and Giver 1 Pro the most. Images, Thinking, long chats and your API keys use more. Giver Sketch is always free.</p>
+  </section>
+
+  <section id="settings" class="view page" hidden>
+    <h1>Settings</h1>
+    <form id="aboutform">
+      <label for="about">What should Giver know about you?</label>
+      <textarea id="about" rows="5" maxlength="2000" placeholder="I'm learning Python. Keep answers short."></textarea>
+      <button class="main">Save</button>
+    </form>
+    <h2>Models</h2>
+    <div id="credits"></div>
+    <h2>Your data</h2>
+    <p>Chats, images and keys are kept in your own Puter account. Messages go through Puter to the company that runs the model you use.</p>
+    <button id="wipe">Delete all chats</button>
+    <button id="signout">Sign out</button>
+  </section>
 </main>
+
+<dialog id="models" aria-label="Choose a model"><div id="modellist"></div></dialog>
+<dialog id="signin" aria-labelledby="signinh">
+  <img src="icons/logo.svg" alt="" width="48" height="48">
+  <h2 id="signinh">Sign in to Giver</h2>
+  <p>Giver uses free Puter accounts. Yours keeps your chats and comes with free credits every month. You must be 13 or older.</p>
+  <button class="main" id="dosign">Sign in or create account</button>
+  <button id="guest">Try as a guest</button>
+  <button id="sketch">Use Giver Sketch without an account</button>
+  <button class="plain" id="nosign">Not now</button>
+</dialog>
 <p id="toast" role="alert" hidden></p>
-<script src="app.js?v=3"></script>
+<script src="https://js.puter.com/v2/"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

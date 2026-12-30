@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>giver-train</title>
-<link rel="stylesheet" href="../style.css?v=2">
+<link rel="stylesheet" href="train.css">
 </head>
 <body class="train">
 <header>
@@ -30,18 +30,9 @@
     <button class="main">Send lesson</button>
   </form>
 
-  <form data-make="reply">
-    <h2>Teach a reply</h2>
-    <label for="say">When someone says</label>
-    <input id="say" autocomplete="off" maxlength="200" required>
-    <label for="answer">Giver answers</label>
-    <input id="answer" autocomplete="off" maxlength="500" required>
-    <button class="main">Send lesson</button>
-  </form>
-
   <form data-make="forget">
     <h2>Forget something</h2>
-    <label for="gone">Word or message to forget</label>
+    <label for="gone">Word to forget</label>
     <input id="gone" autocomplete="off" maxlength="200" required>
     <button>Send lesson</button>
   </form>
@@ -55,13 +46,10 @@
   <h2>What it draws now</h2>
   <p class="hint" id="caption"></p>
   <img id="latest" alt="Giver's newest drawings" hidden>
-  <h2>What it knows</h2>
-  <p id="knows"></p>
-  <details><summary>Everything it can draw</summary><p id="all"></p></details>
   <h2>Past lessons</h2>
   <ul id="history"></ul>
   <p><a href="../">Open Giver</a></p>
 </main>
-<script src="train.js?v=2"></script>
+<script src="train.js?v=3"></script>
 </body>
 </html>
