@@ -1234,18 +1234,25 @@
   "bye",
   "goodbye"
  ],
- "steps": 128128,
+ "steps": 304450,
  "latest": [
-  "control knobs",
-  "four oclock",
-  "man walking facing right",
-  "winking face",
-  "feather",
-  "hole",
-  "timer clock",
-  "pig nose"
+  "eye",
+  "hamburger",
+  "face with bags under eyes",
+  "deaf person",
+  "ferris wheel",
+  "spiral calendar",
+  "man pilot",
+  "beer mug"
  ],
  "history": [
+  {
+   "when": "2026-12-30T17:33:19+00:00",
+   "notes": [
+    "Practised everything for 90 minutes.",
+    "Checked 520 meanings."
+   ]
+  },
   {
    "when": "2026-12-30T16:01:04+00:00",
    "notes": [
@@ -1281,6 +1288,6 @@
    ]
   }
  ],
- "miss": 0.0464,
- "meanings": 550
+ "miss": 0.0444,
+ "meanings": 529
 }
