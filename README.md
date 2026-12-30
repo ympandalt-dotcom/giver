@@ -1,37 +1,42 @@
 # Giver
 
-A tiny AI you train yourself. It draws pictures and learns replies. It is free, needs no API key, and runs entirely in your browser.
+A tiny AI that really learns. It draws pictures and answers with what it has been taught. It is free and needs no API key.
 
-**Website:** https://ympandalt-dotcom.github.io/giver/
+- **Giver:** https://ympandalt-dotcom.github.io/giver/
+- **Training page:** https://ympandalt-dotcom.github.io/giver/giver-train/
 
-## Turn the website on
+## How training works
 
-1. In this repository, open **Settings → Pages**.
-2. Under **Source**, choose **Deploy from a branch**.
-3. Choose branch **main** and folder **/ (root)**, then **Save**.
-4. Wait a minute or two and open the link above.
+1. The owner sends a lesson from the training page. It becomes a GitHub issue called "Train Giver".
+2. GitHub checks that the issue came from the owner's account. Lessons from anyone else are ignored.
+3. GitHub's computers run `learn.py`. It finds pictures and facts on the internet, then trains the neural network on them.
+4. The new `brain.npz` is saved here, and the website uses it a few minutes later.
 
-## Teach it
+Lessons can also be added to `lessons.txt`, one per line:
 
-- **Pictures:** open Teach, type a name, draw it or add photos (5 or more is best), then press Train.
-- **Replies:** open Teach, choose "A reply", and fill in both boxes. It learns right away.
-- **Mix things:** ask for two at once, like `draw sun and flower`.
+```
+learn: cat, dog
+reply: what is your favourite game => Chess!
+forget: cat
+practice
+```
 
-## Share your trained Giver
+## Where it learns from
 
-What you teach stays in your own browser. To give it to everyone, open Brain, press **Download brain**, and upload the file here as `brain.npz`, replacing the old one. That file includes the pictures you taught it, so leave out private photos.
+- Drawings: open icon sets through [Iconify](https://iconify.design): Noto Emoji (Google), Twemoji, Fluent Emoji, OpenMoji, EmojiOne, FxEmoji, Streamline Emojis and Flat Color Icons, under their own open licences.
+- Photos (when there are no drawings) and facts: Wikipedia. Its text is under CC BY-SA.
 
 ## What to expect
 
-Giver starts from scratch and is very small, so its pictures are 32×32 pixels and it only knows what it has been taught. It is not like ChatGPT or Midjourney, which are trained on huge amounts of data. Simple shapes with bold colours work best.
+Giver starts from scratch and is very small. Its pictures are 32×32 pixels, and simple things work best.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
 | `giver.py` | The AI: two neural networks in Python and NumPy |
+| `learn.py` | Finds pictures and trains the AI |
 | `brain.npz` | What the AI has learned so far |
-| `worker.js` | Runs the Python in the browser with [Pyodide](https://pyodide.org) |
-| `index.html`, `style.css`, `app.js` | The website |
-
-To rebuild the starter brain on a computer: `pip install numpy`, then `python giver.py`.
+| `.github/workflows/train.yml` | Runs `learn.py` when a lesson arrives |
+| `giver-train/` | The training page |
+| `index.html`, `app.js`, `worker.js`, `style.css` | The Giver website |

@@ -1,0 +1,45 @@
+name: Train Giver
+on:
+  push:
+    branches: [main]
+    paths: [lessons.txt]
+  issues:
+    types: [opened, reopened]
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: train
+jobs:
+  train:
+    # Only the owner of this repository can teach Giver.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.issue.user.login == github.repository_owner &&
+      github.actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Install tools
+        run: |
+          sudo apt-get install -y -qq libcairo2
+          python3 -m venv /tmp/env
+          /tmp/env/bin/pip install -q numpy pillow cairosvg
+      - name: Learn
+        run: /tmp/env/bin/python learn.py
+      - name: Save the new brain
+        run: |
+          git config user.name "Giver"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add brain.npz lessons.txt giver-train
+          git diff --cached --quiet && exit 0
+          git commit -qm "Giver learned something new"
+          git pull -q --rebase
+          git push
+      - name: Answer the lesson
+        run: /tmp/env/bin/python learn.py report

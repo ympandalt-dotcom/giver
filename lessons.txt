@@ -1,0 +1,2 @@
+# Lessons waiting to be learned. Emptied after each training.
+learn: cat, dog, car, pizza, rocket, apple

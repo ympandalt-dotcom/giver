@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Giver: an AI you teach</title>
-<meta name="description" content="A tiny AI you can train yourself. It draws pictures and learns replies, all inside your browser.">
+<title>Giver: a tiny AI that learns</title>
+<meta name="description" content="A tiny AI that draws pictures and answers with what it has been taught.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4' shape-rendering='crispEdges'><rect width='4' height='4' fill='%231d2b53'/><rect x='1' y='1' width='2' height='2' fill='%23ffc42e'/></svg>">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -13,12 +13,6 @@
   <h1>Giver</h1>
   <p id="state" role="status">Waking up…</p>
 </header>
-
-<nav aria-label="Sections">
-  <button data-tab="ask" aria-current="page">Ask</button>
-  <button data-tab="teach">Teach</button>
-  <button data-tab="brain">Brain</button>
-</nav>
 
 <main>
   <section id="ask">
@@ -30,61 +24,6 @@
     </form>
   </section>
 
-  <section id="teach" hidden>
-    <div class="switch" role="group" aria-label="What to teach">
-      <button data-kind="picture" aria-pressed="true">A picture</button>
-      <button data-kind="reply" aria-pressed="false">A reply</button>
-    </div>
-
-    <div id="kind-picture">
-      <label for="picname">What is it called?</label>
-      <input id="picname" placeholder="cat" autocomplete="off" maxlength="30">
-
-      <p class="hint">Draw it, or add photos. 5 or more examples of each thing work best.</p>
-      <canvas id="pad" width="320" height="320" aria-label="Drawing pad"></canvas>
-      <div id="colours" role="group" aria-label="Colours"></div>
-      <div class="row">
-        <button id="undo">Undo</button>
-        <button id="clear">Clear</button>
-        <button id="keep" class="main" disabled>Add drawing</button>
-      </div>
-      <label class="file">Add photos<input id="photos" type="file" accept="image/*" multiple disabled></label>
-    </div>
-
-    <form id="kind-reply" hidden>
-      <label for="say">When someone says</label>
-      <input id="say" placeholder="what is your favourite game" autocomplete="off" maxlength="200">
-      <label for="reply">Giver answers</label>
-      <input id="reply" placeholder="Chess!" autocomplete="off" maxlength="500">
-      <button class="main" disabled>Teach this reply</button>
-    </form>
-
-    <div id="trainer">
-      <h2>Train</h2>
-      <p class="hint" id="trainhint">Giver studies the pictures and gets better at drawing them.</p>
-      <div class="row">
-        <button id="short" class="main" disabled>Train</button>
-        <button id="long" disabled>Train longer</button>
-        <button id="stop" hidden>Stop</button>
-      </div>
-      <progress id="bar" max="1" value="0" hidden></progress>
-      <div id="peek"></div>
-    </div>
-  </section>
-
-  <section id="brain" hidden>
-    <h2>Pictures it knows</h2>
-    <ul id="labels"></ul>
-    <h2>Replies it knows</h2>
-    <ul id="pairs"></ul>
-    <h2>Keep it safe</h2>
-    <p class="hint">Giver saves itself in this browser only. Download the brain to back it up. To give everyone your trained Giver, upload that file to your GitHub repository as <b>brain.npz</b>.</p>
-    <div class="row">
-      <button id="download" class="main" disabled>Download brain</button>
-      <label class="file">Open a brain<input id="open" type="file" accept=".npz" disabled></label>
-      <button id="reset" disabled>Start over</button>
-    </div>
-  </section>
 </main>
 <p id="toast" role="alert" hidden></p>
 <script src="app.js"></script>

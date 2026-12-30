@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>giver-train</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="train">
+<header>
+  <h1>giver-train</h1>
+  <p id="state" role="status">Checking…</p>
+</header>
+<main>
+  <p class="hint">Each lesson opens GitHub, where you press <b>Create</b> to send it. Only lessons from the owner's GitHub account are learned.</p>
+
+  <form data-make="learn">
+    <h2>Learn from the internet</h2>
+    <label for="words">Words to learn, up to 8</label>
+    <input id="words" placeholder="cat, rocket, pizza" autocomplete="off" maxlength="200" required>
+    <p class="hint">Giver finds pictures and a fact for each word, then studies them. To use your own photos, type one word and attach the photos on GitHub. They will be public.</p>
+    <button class="main">Send lesson</button>
+  </form>
+
+  <form data-make="reply">
+    <h2>Teach a reply</h2>
+    <label for="say">When someone says</label>
+    <input id="say" autocomplete="off" maxlength="200" required>
+    <label for="answer">Giver answers</label>
+    <input id="answer" autocomplete="off" maxlength="500" required>
+    <button class="main">Send lesson</button>
+  </form>
+
+  <form data-make="forget">
+    <h2>Forget something</h2>
+    <label for="gone">Word or message to forget</label>
+    <input id="gone" autocomplete="off" maxlength="200" required>
+    <button>Send lesson</button>
+  </form>
+
+  <form data-make="practice">
+    <h2>Practice</h2>
+    <p class="hint">Trains again on everything it knows, to make its drawings sharper.</p>
+    <button>Practice more</button>
+  </form>
+
+  <h2>What it draws now</h2>
+  <p class="hint" id="caption"></p>
+  <img id="latest" alt="Giver's newest drawings" hidden>
+  <h2>What it knows</h2>
+  <p id="knows"></p>
+  <h2>Past lessons</h2>
+  <ul id="history"></ul>
+  <p><a href="../">Open Giver</a></p>
+</main>
+<script src="train.js"></script>
+</body>
+</html>

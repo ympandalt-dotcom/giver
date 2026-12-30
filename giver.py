@@ -7,8 +7,9 @@ It holds two small neural networks, both written from scratch here:
             word looks like, then paints new 32x32 pictures of it.
   Talker    a text classifier. It learns which reply fits which message.
 
-The website runs this file in the browser (through Pyodide). On a computer,
-`python giver.py` rebuilds brain.npz, the starter brain.
+The website runs this file in the browser (through Pyodide) to draw and reply.
+learn.py runs it on GitHub's computers to train. `python giver.py` throws away
+everything learned and rebuilds brain.npz, the starter brain.
 """
 import base64
 import io
@@ -25,6 +26,7 @@ Z = 12                     # numbers that describe one picture's "style"
 EMB = 16                   # numbers that describe one word
 HID = 192
 BATCH = 24
+KEEP = 12                  # example styles remembered for each word
 FEATS = 1024               # size of the text fingerprint
 rng = np.random.default_rng()
 
@@ -163,19 +165,19 @@ def starter_picture(label):
 STARTERS = ["sun", "flower", "house", "tree", "heart", "star", "smile", "fish"]
 
 STARTER_REPLIES = [
-    ("hi", "Hi! I'm Giver. Tell me to draw something, or teach me something new."),
-    ("hello there", "Hi! I'm Giver. Tell me to draw something, or teach me something new."),
-    ("hey giver", "Hi! I'm Giver. Tell me to draw something, or teach me something new."),
+    ("hi", "Hi! I'm Giver. Tell me to draw something."),
+    ("hello there", "Hi! I'm Giver. Tell me to draw something."),
+    ("hey giver", "Hi! I'm Giver. Tell me to draw something."),
     ("who are you", "I'm Giver, a tiny AI. I only know what I've been taught."),
     ("what is your name", "I'm Giver, a tiny AI. I only know what I've been taught."),
     ("how are you", "Happy, and ready to learn!"),
     ("are you ok", "Happy, and ready to learn!"),
-    ("how do i teach you", "Open Teach, give me pictures or replies, then press Train."),
-    ("how can i train you", "Open Teach, give me pictures or replies, then press Train."),
+    ("how do i teach you", "Only my owner can teach me, on the giver-train page."),
+    ("how can i train you", "Only my owner can teach me, on the giver-train page."),
     ("thank you", "You're welcome!"),
     ("thanks", "You're welcome!"),
-    ("bye", "Bye! Come back and teach me more."),
-    ("goodbye", "Bye! Come back and teach me more."),
+    ("bye", "Bye! Come back soon."),
+    ("goodbye", "Bye! Come back soon."),
 ]
 
 
@@ -185,7 +187,7 @@ class Painter:
     def __init__(self):
         self.labels = []
         self.own = {}                       # label -> list of uint8 pictures
-        self.stats = np.zeros((0, 2, Z), np.float32)
+        self.styles = np.zeros((0, KEEP, Z), np.float32)
         self.p = {
             "e1": weights(SMALL, HID), "e1b": zeros(HID),
             "mu": weights(HID, Z) * 0.3, "mub": zeros(Z),
@@ -202,8 +204,8 @@ class Painter:
             self.labels.append(label)
             new = rng.standard_normal((1, EMB)).astype(np.float32)
             self.p["emb"] = np.vstack([self.p["emb"], new])
-            blank = np.stack([np.zeros((1, Z)), np.ones((1, Z))], 1)
-            self.stats = np.vstack([self.stats, blank]).astype(np.float32)
+            blank = np.zeros((1, KEEP, Z), np.float32)
+            self.styles = np.vstack([self.styles, blank])
             self.opt = None
 
     def forget(self, label):
@@ -211,7 +213,7 @@ class Painter:
         self.labels.pop(i)
         self.own.pop(label, None)
         self.p["emb"] = np.delete(self.p["emb"], i, 0)
-        self.stats = np.delete(self.stats, i, 0)
+        self.styles = np.delete(self.styles, i, 0)
         self.opt = None
 
     def example(self, label):
@@ -273,16 +275,19 @@ class Painter:
         return float(np.abs(y - x).mean())
 
     def learn_styles(self):
-        """Remember which styles belong to each word, for painting later."""
+        """Remember a few styles for each word, as starting points to paint."""
         for i, label in enumerate(self.labels):
-            x = np.stack([self.example(label) for _ in range(24)])
-            mu = self.encode(x)[2]
-            self.stats[i] = mu.mean(0), mu.std(0) + 0.05
+            x = np.stack([self.example(label) for _ in range(KEEP)])
+            self.styles[i] = self.encode(x)[2]
 
-    def paint(self, labels, wild=1.0):
+    def paint(self, labels):
+        """Mix two remembered styles, add some chance, and paint the result."""
+        z = np.zeros(Z)
         ids = [self.labels.index(w) for w in labels]
-        mean, std = self.stats[ids].mean(0)
-        z = mean + std * rng.standard_normal(Z) * wild
+        for i in ids:
+            a, b = self.styles[i][rng.choice(KEEP, 2, replace=False)]
+            z += (a + (b - a) * rng.uniform(0, 0.4)) / len(ids)
+        z += rng.standard_normal(Z) * 0.15
         emb = self.p["emb"][ids].mean(0)
         y = self.decode(z[None].astype(np.float32), emb[None])[3][0]
         return (y * 255).astype(np.uint8)
@@ -352,9 +357,13 @@ SKIP = set("draw paint make create generate show me a an the of some picture ima
            "img photo pic please can could you u i want to and with new for".split())
 
 
+ASKING = re.compile(r"\b(what|whats|who|whos|tell|about|explain|know)\b", re.I)
+
+
 class Brain:
     def __init__(self):
         self.painter, self.talker = Painter(), Talker()
+        self.facts = {}                     # word -> a sentence about it
         self.steps = 0
 
     @classmethod
@@ -369,11 +378,11 @@ class Brain:
     def save(self):
         p, t = self.painter, self.talker
         arrays = {"w_" + k: v.astype(np.float16) for k, v in p.p.items()}
-        arrays["stats"] = p.stats
+        arrays["styles"] = p.styles
         counts = {k: len(v) for k, v in p.own.items()}
         for i, k in enumerate(p.own):
             arrays[f"own_{i}"] = np.stack(p.own[k])
-        meta = {"v": 1, "labels": p.labels, "own": counts,
+        meta = {"v": 2, "facts": self.facts, "labels": p.labels, "own": counts,
                 "pairs": t.pairs, "steps": self.steps}
         arrays["meta"] = np.frombuffer(json.dumps(meta).encode(), np.uint8)
         out = io.BytesIO()
@@ -386,7 +395,7 @@ class Brain:
         meta = json.loads(f["meta"].tobytes())
         b = cls()
         p = b.painter
-        p.labels, p.stats = list(meta["labels"]), f["stats"]
+        p.labels, p.styles = list(meta["labels"]), f["styles"]
         for k, old in p.p.items():
             new = f["w_" + k].astype(np.float32)
             if k != "emb" and new.shape != old.shape:
@@ -396,13 +405,14 @@ class Brain:
             p.own[k] = list(f[f"own_{i}"])
         b.talker.pairs = [tuple(x) for x in meta["pairs"]]
         b.talker.train()
-        b.steps = meta["steps"]
+        b.steps, b.facts = meta["steps"], meta["facts"]
         return b
 
-    def find_labels(self, text):
+    def find(self, text, words):
+        """Which of these words does the message mention?"""
         t = f" {tidy(text)} "
         found = []
-        for w in sorted(self.painter.labels, key=len, reverse=True):
+        for w in sorted(words, key=len, reverse=True):
             for form in (w, w + "s", w + "es"):
                 if f" {form} " in t:
                     t = t.replace(f" {form} ", " ")
@@ -411,27 +421,23 @@ class Brain:
         return found
 
     def answer(self, text):
-        known = self.find_labels(text)
+        known = self.find(text, self.painter.labels)
         left = [w for w in tidy(text).split() if w not in SKIP]
         wants_picture = DRAW.search(text)
         if known and (wants_picture or len(left) <= len(known)):
             pics = [b64(self.painter.paint(known)) for _ in range(4)]
             name = " + ".join(known)
             return {"text": name, "pics": pics}
+        if ASKING.search(text):
+            topics = self.find(text, self.facts)
+            if topics:
+                return {"text": self.facts[topics[0]]}
         said = self.talker.reply(text)
         if said:
             return {"text": said}
         if wants_picture and left:
-            return {"text": f"I haven't learned to draw “{' '.join(left)}” yet. "
-                            "Show me a few in Teach, then press Train.",
-                    "teach": "picture", "word": " ".join(left)}
-        return {"text": "I don't know how to answer that yet. "
-                        "Want to teach me a reply?", "teach": "reply", "word": text}
-
-    def status(self):
-        p = self.painter
-        return {"labels": [{"name": w, "mine": len(p.own.get(w, []))} for w in p.labels],
-                "pairs": self.talker.pairs, "steps": self.steps}
+            return {"text": f"I haven't learned to draw “{' '.join(left)}” yet."}
+        return {"text": "I haven't learned how to answer that yet."}
 
 
 # ---------------------------------------------------- messages from the site
@@ -447,56 +453,10 @@ def handle(message):
     """The website sends JSON in and gets JSON back."""
     global brain
     m = json.loads(message)
-    op, out = m["op"], {}
-    if op == "load":
+    if m["op"] == "load":
         brain = Brain.load(base64.b64decode(m["data"]))
-    elif op == "save":
-        out["data"] = b64(brain.save())
-    elif op == "ask":
-        return json.dumps(brain.answer(m["text"]))
-    elif op == "add_pictures":
-        name = tidy(m["name"])
-        if not name:
-            raise ValueError("give the picture a name first")
-        p = brain.painter
-        p.add_label(name)
-        for data in m["pics"]:
-            pic = np.frombuffer(base64.b64decode(data), np.uint8)
-            if pic.size != PIX:
-                raise ValueError("that picture has the wrong size")
-            p.own.setdefault(name, []).append(pic)
-        out["name"] = name
-    elif op == "add_reply":
-        q, r = m["say"].strip(), m["reply"].strip()
-        if not tidy(q) or not r:
-            raise ValueError("fill in both boxes first")
-        brain.talker.pairs.append((q, r))
-        brain.talker.train()
-    elif op == "forget_label":
-        brain.painter.forget(m["name"])
-    elif op == "forget_pair":
-        brain.talker.pairs.remove((m["say"], m["reply"]))
-        brain.talker = _retrained(brain.talker.pairs)
-    elif op == "train":
-        if not brain.painter.labels:
-            raise ValueError("teach me a picture first")
-        miss = [brain.painter.step() for _ in range(m["steps"])]
-        brain.steps += len(miss)
-        out["miss"] = sum(miss) / len(miss)
-        if m.get("peek") or m.get("last"):
-            brain.painter.learn_styles()
-            names = brain.painter.labels[-8:]
-            out["peek"] = [{"name": w, "pic": b64(brain.painter.paint([w], 0.5))}
-                           for w in names]
-    out["status"] = brain.status()
-    return json.dumps(out)
-
-
-def _retrained(pairs):
-    t = Talker()
-    t.pairs = pairs
-    t.train()
-    return t
+        return json.dumps({"labels": brain.painter.labels})
+    return json.dumps(brain.answer(m["text"]))
 
 
 if __name__ == "__main__":
