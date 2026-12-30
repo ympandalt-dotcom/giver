@@ -200,7 +200,10 @@ function pixels(b64) {
 // Keep the newest words in view, unless the person has scrolled up to read.
 let follow = true;
 const down = () => { if (follow) $("log").scrollTop = $("log").scrollHeight; };
-$("log").onscroll = () => (follow = $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 90);
+const atEnd = () => $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 90;
+// Only a person's own scrolling turns following off: images growing must not.
+for (const e of ["wheel", "touchmove"]) $("log").addEventListener(e, () => (follow = false), { passive: true });
+$("log").onscroll = () => { if (atEnd()) follow = true; };
 function button(text, fn) {
   const b = el("button", text);
   b.onclick = guard(fn);
