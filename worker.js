@@ -11,6 +11,7 @@ const ready = (async () => {
   const py = await loadPyodide({ indexURL: PYODIDE });
   await py.loadPackage("numpy");
   py.FS.writeFile("/home/pyodide/giver.py", await source);
+  py.runPython("import sys, importlib; sys.path.insert(0, '/home/pyodide'); importlib.invalidate_caches()");
   handle = py.pyimport("giver").handle;
 })();
 
