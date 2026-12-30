@@ -30,16 +30,17 @@
   "bye",
   "goodbye"
  ],
- "steps": 13200,
+ "steps": 16900,
  "latest": [
-  "cat",
-  "dog",
-  "car",
-  "pizza",
-  "rocket",
-  "apple"
+  "car"
  ],
  "history": [
+  {
+   "when": "2026-12-30T14:53:29+00:00",
+   "notes": [
+    "Studied 9 drawings of “car”."
+   ]
+  },
   {
    "when": "2026-12-30T14:51:23+00:00",
    "notes": [
@@ -52,5 +53,5 @@
    ]
   }
  ],
- "miss": 0.0365
+ "miss": 0.0329
 }
