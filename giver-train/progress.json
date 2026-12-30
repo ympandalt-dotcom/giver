@@ -13,7 +13,11 @@
   "car",
   "pizza",
   "rocket",
-  "apple"
+  "apple",
+  "mobile",
+  "phone",
+  "one",
+  "two"
  ],
  "replies": [
   "hi",
@@ -30,11 +34,27 @@
   "bye",
   "goodbye"
  ],
- "steps": 16900,
+ "steps": 24100,
  "latest": [
-  "car"
+  "cat",
+  "rocket",
+  "mobile",
+  "phone",
+  "one",
+  "two"
  ],
  "history": [
+  {
+   "when": "2026-12-30T14:58:03+00:00",
+   "notes": [
+    "Studied 9 drawings of “cat”.",
+    "Studied 9 drawings of “rocket”.",
+    "Studied 12 drawings of “mobile”.",
+    "Studied 12 drawings of “phone”.",
+    "Studied 12 drawings of “one”.",
+    "Studied 6 drawings of “two”."
+   ]
+  },
   {
    "when": "2026-12-30T14:53:29+00:00",
    "notes": [
@@ -53,5 +73,5 @@
    ]
   }
  ],
- "miss": 0.0329
+ "miss": 0.0366
 }
